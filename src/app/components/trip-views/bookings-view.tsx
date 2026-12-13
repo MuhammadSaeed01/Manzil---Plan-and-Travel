@@ -86,11 +86,16 @@ export function BookingsView() {
         </p>
       </div>
 
-      {/* Live Flight Status Lookup */}
+      {/* Flight Status Lookup (Sample Schedule Estimator) */}
       <Card className="p-6 rounded-2xl bg-gradient-to-br from-teal-50 to-emerald-50 border-teal-100 shadow-sm">
-        <h2 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
-          <Plane className="w-5 h-5 text-teal-600" /> Flight Status Tracker
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 className="font-bold text-gray-900 flex items-center gap-2">
+            <Plane className="w-5 h-5 text-teal-600" /> Flight Status Tracker
+          </h2>
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white text-teal-700 border border-teal-200">
+            Estimated Demo Tracker
+          </span>
+        </div>
         <div className="flex gap-3">
           <Input
             value={flightQuery}

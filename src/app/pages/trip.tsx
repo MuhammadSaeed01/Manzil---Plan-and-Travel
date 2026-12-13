@@ -13,7 +13,7 @@ import {
   StickyNote,
   WifiOff,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSearchParams, useLocation } from "react-router";
 import { Navigation } from "../components/navigation";
 import { ScrollArea } from "../components/ui/scroll-area";
@@ -28,6 +28,7 @@ import { NotesView } from "../components/trip-views/notes-view";
 import { OfflineView } from "../components/trip-views/offline-view";
 import { OverviewView } from "../components/trip-views/overview-view";
 import { PlacesView } from "../components/trip-views/places-view";
+import { SupportView } from "../components/trip-views/support-view";
 import { useTripContext } from "../contexts/trip-context";
 import MapView from "../components/MapView";
 import { tripsAPI } from "../lib/api";
@@ -60,11 +61,22 @@ export default function Trip() {
     coords: globalTrip.coords,
   });
 
-  const [days, setDays] = useState<any[]>(() =>
+  const [days, setDaysState] = useState<any[]>(() =>
     globalTrip.itinerary?.length ? globalTrip.itinerary : []
   );
   const [selectedDayIndex, setSelectedDayIndex] = useState(0);
   const [optimizedRoute, setOptimizedRoute] = useState<OptimizedRouteResult | null>(null);
+
+  const setDays = useCallback(
+    (updater: React.SetStateAction<any[]>) => {
+      setDaysState((prev) => {
+        const next = typeof updater === "function" ? (updater as (p: any[]) => any[])(prev) : updater;
+        updateItinerary(next);
+        return next;
+      });
+    },
+    [updateItinerary]
+  );
 
   useEffect(() => {
     if (sectionParam) {
@@ -90,12 +102,14 @@ export default function Trip() {
 
             setFullTripData({
               id: dbTrip.id,
+              shareToken: dbTrip.shareToken || null,
               title: dbTrip.destination,
               startDate: dbTrip.startDate ? String(dbTrip.startDate).slice(0, 10) : "",
               endDate: dbTrip.endDate ? String(dbTrip.endDate).slice(0, 10) : "",
               coords: itin.coords,
               itinerary: dayList,
               notes: itin.notes || "",
+              attachments: itin.attachments || [],
               budget: itin.budget || globalTrip.budget,
               tripmates: itin.tripmates || [],
               placeLists: itin.placeLists || globalTrip.placeLists,
@@ -116,7 +130,7 @@ export default function Trip() {
               tripmates: itin.tripmates || [],
               coords: itin.coords,
             });
-            if (dayList.length) setDays(dayList);
+            setDaysState(dayList);
             return;
           } catch {
             // Fall through to session/local storage
@@ -125,8 +139,13 @@ export default function Trip() {
       }
 
       const routeState = location.state as any;
-      const storedRaw = sessionStorage.getItem("currentTrip");
-      const parsedStored = storedRaw ? JSON.parse(storedRaw) : null;
+      let parsedStored: any = null;
+      try {
+        const storedRaw = sessionStorage.getItem("currentTrip");
+        parsedStored = storedRaw ? JSON.parse(storedRaw) : null;
+      } catch {
+        parsedStored = null;
+      }
       const source = routeState?.destination ? routeState : parsedStored;
 
       if (source?.destination) {
@@ -137,12 +156,14 @@ export default function Trip() {
           tripmates: source.tripmates || [],
           coords: source.coords,
         });
-        updateTripDetails(
-          source.destination,
-          source.startDate || "",
-          source.endDate || "",
-          source.coords
-        );
+        if (!globalTrip.title) {
+          updateTripDetails(
+            source.destination,
+            source.startDate || "",
+            source.endDate || "",
+            source.coords
+          );
+        }
       }
     };
 
@@ -183,7 +204,6 @@ export default function Trip() {
             },
           ];
     setDays(nextDays);
-    updateItinerary(nextDays);
   };
 
   const sidebarItems = [
@@ -223,7 +243,7 @@ export default function Trip() {
         return (
           <OfflineView
             onLoadOfflineTrip={(pkg) => {
-              if (pkg.tripData?.itinerary) setDays(pkg.tripData.itinerary);
+              if (pkg.tripData?.itinerary) setDaysState(pkg.tripData.itinerary);
               setTripMeta({
                 destination: pkg.destination,
                 startDate: pkg.startDate,
@@ -252,16 +272,7 @@ export default function Trip() {
       case "budget":
         return <BudgetView />;
       case "support":
-        return (
-          <div className="max-w-3xl mx-auto px-6 py-12 text-center space-y-4">
-            <h1 className="text-3xl font-bold text-gray-900">Trip Support & Quick Guide</h1>
-            <p className="text-gray-600">
-              Click any point on the interactive TomTom map to add stops, press <strong>Optimize Route</strong> in
-              Itinerary to compute the shortest driving path, or open <strong>Offline Access</strong> to cache your
-              entire trip & map tiles.
-            </p>
-          </div>
-        );
+        return <SupportView />;
       default:
         return <OverviewView tripData={tripMeta} onNavigateSection={selectSection} />;
     }

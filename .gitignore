@@ -5,6 +5,7 @@ server/node_modules/
 # Build outputs
 dist/
 server/dist/
+*.tsbuildinfo
 
 # Environment variables & secrets
 .env
@@ -14,9 +15,16 @@ server/.env
 server/.env.local
 server/.env.*.local
 
-# Local SQLite database
+# Local SQLite databases & test databases
 server/prisma/*.db
 server/prisma/*.db-journal
+server/prisma/*.db-wal
+server/prisma/*.db-shm
+*.db
+*.db-journal
+
+# Test / coverage outputs
+coverage/
 
 # OS / Editor artifacts
 .DS_Store

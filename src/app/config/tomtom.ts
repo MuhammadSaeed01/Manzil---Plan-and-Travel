@@ -1,5 +1,5 @@
 // TomTom API Configuration (reads from Vite environment variable; falls back to OSM when unset)
-export const TOMTOM_API_KEY = (import.meta.env.VITE_TOMTOM_API_KEY || "").trim();
+export const TOMTOM_API_KEY = (import.meta.env?.VITE_TOMTOM_API_KEY || "").trim();
 
 export function hasTomTomKey(): boolean {
   return Boolean(TOMTOM_API_KEY && !TOMTOM_API_KEY.startsWith("your_"));

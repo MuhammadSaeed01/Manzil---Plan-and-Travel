@@ -1,18 +1,24 @@
 import { Router, Request, Response } from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../lib/prisma';
 import { AuthRequest, getJwtSecret, verifyToken } from '../middleware/authMiddleware';
 
 const router = Router();
-const prisma = new PrismaClient();
 const JWT_EXPIRES_IN = '7d';
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function cookieOptions() {
+  return {
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    secure: process.env.NODE_ENV === 'production',
+  };
+}
 
 function setTokenCookie(res: Response, token: string) {
   res.cookie('token', token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    ...cookieOptions(),
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
 }
@@ -31,7 +37,7 @@ router.post('/signup', async (req: Request, res: Response) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
-  if (!name || !email || password.length < 6) {
+  if (!name || !EMAIL_REGEX.test(email) || password.length < 6) {
     return res.status(400).json({ error: 'Name, valid email, and password (min 6 chars) are required' });
   }
 
@@ -59,8 +65,8 @@ router.post('/login', async (req: Request, res: Response) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
-  if (!email || !password) {
-    return res.status(400).json({ error: 'Email and password are required' });
+  if (!EMAIL_REGEX.test(email) || !password) {
+    return res.status(400).json({ error: 'Valid email and password are required' });
   }
 
   try {
@@ -104,7 +110,7 @@ router.post('/demo', async (_req: Request, res: Response) => {
 });
 
 router.post('/logout', (_req: Request, res: Response) => {
-  res.clearCookie('token', { sameSite: 'lax', httpOnly: true });
+  res.clearCookie('token', cookieOptions());
   res.json({ message: 'Logged out' });
 });
 
@@ -122,6 +128,10 @@ router.put('/me', verifyToken, async (req: AuthRequest, res: Response) => {
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : undefined;
   const location = typeof req.body?.location === 'string' ? req.body.location.trim() : undefined;
 
+  if (name !== undefined && !name) {
+    return res.status(400).json({ error: 'Name cannot be empty' });
+  }
+
   try {
     const user = await prisma.user.update({
       where: { id: req.userId },
@@ -134,6 +144,33 @@ router.put('/me', verifyToken, async (req: AuthRequest, res: Response) => {
   } catch (e) {
     console.error('Update profile error:', e);
     res.status(500).json({ error: 'Failed to update profile' });
+  }
+});
+
+router.post('/change-password', verifyToken, async (req: AuthRequest, res: Response) => {
+  const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+  const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+
+  if (!currentPassword || newPassword.length < 6) {
+    return res.status(400).json({ error: 'Current password and new password (min 6 chars) are required' });
+  }
+
+  try {
+    const user = await prisma.user.findUnique({ where: { id: req.userId } });
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    const match = await bcrypt.compare(currentPassword, user.password);
+    if (!match) return res.status(401).json({ error: 'Current password is incorrect' });
+
+    const hashed = await bcrypt.hash(newPassword, 12);
+    await prisma.user.update({
+      where: { id: req.userId },
+      data: { password: hashed },
+    });
+    res.json({ message: 'Password updated successfully' });
+  } catch (e) {
+    console.error('Change password error:', e);
+    res.status(500).json({ error: 'Failed to change password' });
   }
 });
 

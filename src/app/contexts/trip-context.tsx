@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, ReactNode } from "react";
+import { createContext, useContext, useState, useCallback, useRef, ReactNode } from "react";
 import { tripsAPI } from "../lib/api";
 
 export interface Place {
@@ -86,6 +86,7 @@ export interface BookingItem {
 
 export interface TripData {
   id?: number | null;
+  shareToken?: string | null;
   title: string;
   startDate: string;
   endDate: string;
@@ -109,6 +110,12 @@ export interface TripData {
 interface TripContextType {
   tripData: TripData;
   setFullTripData: (data: Partial<TripData>) => void;
+  startFreshTrip: (details: {
+    title: string;
+    startDate?: string;
+    endDate?: string;
+    coords?: { lat: number; lon: number };
+  }) => void;
   updateItinerary: (itinerary: DayItinerary[]) => void;
   updateNotes: (notes: string) => void;
   updateAttachments: (attachments: Attachment[]) => void;
@@ -144,6 +151,7 @@ const DEFAULT_CHECKLIST: ChecklistItem[] = [
 
 export const defaultTripData: TripData = {
   id: null,
+  shareToken: null,
   title: "",
   startDate: "",
   endDate: "",
@@ -189,6 +197,7 @@ function loadInitialTripData(): TripData {
         checklist: parsed.checklist?.length ? parsed.checklist : defaultTripData.checklist,
         bookings: parsed.bookings || [],
         tripmates: parsed.tripmates || [],
+        attachments: parsed.attachments || [],
       };
     } catch {
       return defaultTripData;
@@ -201,6 +210,7 @@ const TripContext = createContext<TripContextType | undefined>(undefined);
 
 export function TripProvider({ children }: { children: ReactNode }) {
   const [tripData, setTripData] = useState<TripData>(loadInitialTripData);
+  const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const persist = useCallback((next: TripData) => {
     try {
@@ -210,31 +220,40 @@ export function TripProvider({ children }: { children: ReactNode }) {
     } catch {
       // ignore storage quota warnings
     }
+
+    if (syncTimerRef.current) {
+      clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+
     if (next.id && navigator.onLine) {
-      tripsAPI
-        .updateTrip(next.id, {
-          destination: next.title,
-          startDate: next.startDate || null,
-          endDate: next.endDate || null,
-          persons: next.filters?.numberOfPersons || 1,
-          travelType: next.filters?.travelType || null,
-          ageRange: next.filters?.ageRange || null,
-          budget: next.filters?.budgetPreference || null,
-          interests: next.filters?.interests || [],
-          itinerary: {
-            days: next.itinerary,
-            coords: next.coords,
-            notes: next.notes,
-            budget: next.budget,
-            tripmates: next.tripmates,
-            placeLists: next.placeLists,
-            checklist: next.checklist,
-            bookings: next.bookings,
-          },
-        })
-        .catch(() => {
-          // Offline or unauthenticated - local persistence already succeeded
-        });
+      syncTimerRef.current = setTimeout(() => {
+        tripsAPI
+          .updateTrip(next.id!, {
+            destination: next.title,
+            startDate: next.startDate || null,
+            endDate: next.endDate || null,
+            persons: next.filters?.numberOfPersons || 1,
+            travelType: next.filters?.travelType || null,
+            ageRange: next.filters?.ageRange || null,
+            budget: next.filters?.budgetPreference || null,
+            interests: next.filters?.interests || [],
+            itinerary: {
+              days: next.itinerary,
+              coords: next.coords,
+              notes: next.notes,
+              attachments: next.attachments,
+              budget: next.budget,
+              tripmates: next.tripmates,
+              placeLists: next.placeLists,
+              checklist: next.checklist,
+              bookings: next.bookings,
+            },
+          })
+          .catch(() => {
+            // Offline or unauthenticated - local persistence already succeeded
+          });
+      }, 400);
     }
   }, []);
 
@@ -257,9 +276,38 @@ export function TripProvider({ children }: { children: ReactNode }) {
         ...data,
         budget: { ...defaultTripData.budget, ...(data.budget || prev.budget) },
         filters: { ...defaultTripData.filters, ...(data.filters || prev.filters) },
+        placeLists: data.placeLists?.length ? data.placeLists : prev.placeLists,
+        checklist: data.checklist?.length ? data.checklist : prev.checklist,
+        bookings: data.bookings ?? prev.bookings,
+        tripmates: data.tripmates ?? prev.tripmates,
+        attachments: data.attachments ?? prev.attachments,
       }));
     },
     [updateState]
+  );
+
+  const startFreshTrip = useCallback(
+    (details: {
+      title: string;
+      startDate?: string;
+      endDate?: string;
+      coords?: { lat: number; lon: number };
+    }) => {
+      const fresh: TripData = {
+        ...defaultTripData,
+        id: null,
+        shareToken: null,
+        title: details.title,
+        startDate: details.startDate || "",
+        endDate: details.endDate || "",
+        coords: details.coords,
+        placeLists: defaultTripData.placeLists.map((list) => ({ ...list, items: [] })),
+        checklist: DEFAULT_CHECKLIST.map((item) => ({ ...item })),
+      };
+      persist(fresh);
+      setTripData(fresh);
+    },
+    [persist]
   );
 
   const updateItinerary = useCallback(
@@ -387,6 +435,10 @@ export function TripProvider({ children }: { children: ReactNode }) {
   );
 
   const resetTrip = useCallback(() => {
+    if (syncTimerRef.current) {
+      clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
     localStorage.removeItem(STORAGE_KEY);
     sessionStorage.removeItem("tripData");
     setTripData(defaultTripData);
@@ -397,6 +449,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
       value={{
         tripData,
         setFullTripData,
+        startFreshTrip,
         updateItinerary,
         updateNotes,
         updateAttachments,

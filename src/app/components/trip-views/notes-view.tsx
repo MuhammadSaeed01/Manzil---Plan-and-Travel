@@ -1,54 +1,74 @@
 import { File, FileText, Image, Paperclip, Save, X, Edit2, Check } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Card } from "../ui/card";
 import { Textarea } from "../ui/textarea";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
-import { useTripContext } from "../../contexts/trip-context";
+import { useTripContext, Attachment } from "../../contexts/trip-context";
 import { toast } from "sonner";
 
-interface AttachedFile {
-  id: string;
-  name: string;
-  url: string;
-  type: string;
-  size: number;
+const MAX_ATTACHMENT_BYTES = 512 * 1024;
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
 }
 
 export function NotesView({ onOpenBudget }: { onOpenBudget?: () => void }) {
   const { tripData, updateNotes, updateAttachments } = useTripContext();
-  const [attachedFiles, setAttachedFiles] = useState<AttachedFile[]>(tripData.attachments || []);
+  const [attachedFiles, setAttachedFiles] = useState<Attachment[]>(tripData.attachments || []);
   const [notesText, setNotesText] = useState(tripData.notes || "");
   const [editingFileId, setEditingFileId] = useState<string | null>(null);
   const [editingFileName, setEditingFileName] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    setNotesText(tripData.notes || "");
+    setAttachedFiles(tripData.attachments || []);
+  }, [tripData.id, tripData.notes, tripData.attachments]);
+
   const formatCurrency = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
   const budgetPercentage =
     tripData.budget.total > 0 ? Math.min((tripData.budget.spent / tripData.budget.total) * 100, 100) : 0;
 
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
     if (!files) return;
 
-    const newFiles: AttachedFile[] = Array.from(files).map((file) => ({
-      id: `${Date.now()}-${Math.random()}`,
-      name: file.name,
-      size: file.size,
-      type: file.type,
-      url: URL.createObjectURL(file),
-    }));
+    const newFiles: Attachment[] = [];
+    for (const file of Array.from(files)) {
+      if (file.size > MAX_ATTACHMENT_BYTES) {
+        toast.error(`"${file.name}" exceeds 512 KB limit for offline/local persistence.`);
+        continue;
+      }
+      const dataUrl = await readFileAsDataUrl(file);
+      newFiles.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name: file.name,
+        size: file.size,
+        type: file.type,
+        url: dataUrl,
+      });
+    }
 
-    setAttachedFiles((prev) => [...prev, ...newFiles]);
+    if (newFiles.length > 0) {
+      const updated = [...attachedFiles, ...newFiles];
+      setAttachedFiles(updated);
+      updateAttachments(updated);
+      toast.success(`Added ${newFiles.length} attachment(s)!`);
+    }
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const removeFile = (id: string) => {
-    setAttachedFiles((prev) => {
-      const target = prev.find((f) => f.id === id);
-      if (target) URL.revokeObjectURL(target.url);
-      return prev.filter((f) => f.id !== id);
-    });
+    const updated = attachedFiles.filter((f) => f.id !== id);
+    setAttachedFiles(updated);
+    updateAttachments(updated);
+    toast.success("Attachment removed");
   };
 
   const formatFileSize = (bytes: number) => {
@@ -71,7 +91,14 @@ export function NotesView({ onOpenBudget }: { onOpenBudget?: () => void }) {
   };
 
   const handleSaveFileName = (id: string) => {
-    setAttachedFiles((prev) => prev.map((f) => (f.id === id ? { ...f, name: editingFileName } : f)));
+    const trimmed = editingFileName.trim();
+    if (!trimmed) {
+      setEditingFileId(null);
+      return;
+    }
+    const updated = attachedFiles.map((f) => (f.id === id ? { ...f, name: trimmed } : f));
+    setAttachedFiles(updated);
+    updateAttachments(updated);
     setEditingFileId(null);
     setEditingFileName("");
   };
@@ -79,13 +106,16 @@ export function NotesView({ onOpenBudget }: { onOpenBudget?: () => void }) {
   return (
     <div className="max-w-4xl mx-auto px-6 py-8">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">Notes & Attachments</h1>
+        <h1 className="text-3xl font-bold text-gray-900 mb-2">Notes &amp; Attachments</h1>
         <p className="text-gray-600">Keep track of important details, documents, and reminders for your trip</p>
       </div>
 
       <Card className="p-6 mb-6 rounded-2xl border-gray-200 bg-white shadow-sm">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">Attachments</h3>
+          <div>
+            <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">Attachments</h3>
+            <p className="text-xs text-gray-400">Up to 512 KB per file (persisted offline &amp; synced)</p>
+          </div>
           <button
             onClick={() => fileInputRef.current?.click()}
             className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-teal-500 to-emerald-500 text-white rounded-xl text-sm font-medium shadow-md"
@@ -109,58 +139,53 @@ export function NotesView({ onOpenBudget }: { onOpenBudget?: () => void }) {
             <p className="text-xs text-gray-400">Upload PDFs, tickets, images, or travel documents</p>
           </div>
         ) : (
-          <>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {attachedFiles.map((file) => (
-                <div key={file.id} className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl border border-gray-200">
-                  <div className="flex-shrink-0">{getFileIcon(file.type)}</div>
-                  <div className="flex-1 min-w-0">
-                    {editingFileId === file.id ? (
-                      <Input
-                        value={editingFileName}
-                        onChange={(e) => setEditingFileName(e.target.value)}
-                        className="text-sm h-8"
-                        onKeyDown={(e) => e.key === "Enter" && handleSaveFileName(file.id)}
-                        autoFocus
-                      />
-                    ) : (
-                      <p className="text-sm font-medium text-gray-900 truncate">{file.name}</p>
-                    )}
-                    <p className="text-xs text-gray-500">{formatFileSize(file.size)}</p>
-                  </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {attachedFiles.map((file) => (
+              <div key={file.id} className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl border border-gray-200">
+                <div className="flex-shrink-0">{getFileIcon(file.type)}</div>
+                <div className="flex-1 min-w-0">
                   {editingFileId === file.id ? (
-                    <button onClick={() => handleSaveFileName(file.id)} className="p-1 hover:bg-gray-200 rounded-lg">
-                      <Check className="w-4 h-4 text-green-600" />
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => {
-                        setEditingFileId(file.id);
-                        setEditingFileName(file.name);
-                      }}
-                      className="p-1 hover:bg-gray-200 rounded-lg"
+                    <Input
+                      value={editingFileName}
+                      onChange={(e) => setEditingFileName(e.target.value)}
+                      className="text-sm h-8"
+                      onKeyDown={(e) => e.key === "Enter" && handleSaveFileName(file.id)}
+                      autoFocus
+                    />
+                  ) : file.url ? (
+                    <a
+                      href={file.url}
+                      download={file.name}
+                      className="text-sm font-medium text-teal-700 hover:underline truncate block"
                     >
-                      <Edit2 className="w-4 h-4 text-gray-500" />
-                    </button>
+                      {file.name}
+                    </a>
+                  ) : (
+                    <p className="text-sm font-medium text-gray-900 truncate">{file.name}</p>
                   )}
-                  <button onClick={() => removeFile(file.id)} className="p-1 hover:bg-gray-200 rounded-lg">
-                    <X className="w-4 h-4 text-gray-500" />
-                  </button>
+                  <p className="text-xs text-gray-500">{formatFileSize(file.size)}</p>
                 </div>
-              ))}
-            </div>
-            <div className="mt-4 text-center">
-              <Button
-                onClick={() => {
-                  updateAttachments(attachedFiles);
-                  toast.success("Attachments saved!");
-                }}
-                className="bg-gradient-to-r from-teal-500 to-emerald-500 text-white rounded-xl px-6"
-              >
-                <Save className="w-4 h-4 mr-2" /> Save Attachments
-              </Button>
-            </div>
-          </>
+                {editingFileId === file.id ? (
+                  <button onClick={() => handleSaveFileName(file.id)} className="p-1 hover:bg-gray-200 rounded-lg">
+                    <Check className="w-4 h-4 text-green-600" />
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => {
+                      setEditingFileId(file.id);
+                      setEditingFileName(file.name);
+                    }}
+                    className="p-1 hover:bg-gray-200 rounded-lg"
+                  >
+                    <Edit2 className="w-4 h-4 text-gray-500" />
+                  </button>
+                )}
+                <button onClick={() => removeFile(file.id)} className="p-1 hover:bg-gray-200 rounded-lg">
+                  <X className="w-4 h-4 text-gray-500" />
+                </button>
+              </div>
+            ))}
+          </div>
         )}
       </Card>
 

@@ -10,33 +10,41 @@ import {
   Hotel,
   Map,
   MapPin,
-  MessageCircle,
   Plane,
   Plus,
   Route,
   Search,
-  Send,
   Sparkles,
   Star,
   Trash2,
   TrendingUp,
-  Users,
   Wallet,
   WifiOff,
-  X,
 } from "lucide-react";
-import { AnimatePresence, motion, useInView } from "motion/react";
+import { motion, useInView } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Navigation } from "../components/navigation";
+import { AIChatWidget } from "../components/AIChatWidget";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../components/ui/alert-dialog";
 import { useAuth } from "../contexts/auth-context";
 import { tripsAPI } from "../lib/api";
 import { geocodePlace } from "../lib/geocode";
 import { askTravelAI } from "../lib/ai";
 import { useTripContext } from "../contexts/trip-context";
 import { getOfflineTrips } from "../lib/offline";
+import { toast } from "sonner";
 
 const popularDestinations = [
   { name: "Paris, France", image: "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?w=600&q=80", rating: "4.8", desc: "The City of Light", lat: 48.8566, lon: 2.3522 },
@@ -78,101 +86,6 @@ const quickFeatures = [
   { icon: Globe, label: "Explore", to: "/destinations" },
 ];
 
-function AIChatWidget() {
-  const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState<{ role: string; text: string }[]>([
-    { role: "assistant", text: "Hi! I'm Manzil AI 🌍 Ask me anything about travel planning!" },
-  ]);
-  const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
-  const endRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
-
-  const sendMessage = async () => {
-    if (!input.trim() || loading) return;
-    const userMsg = input.trim();
-    setInput("");
-    setMessages((p) => [...p, { role: "user", text: userMsg }]);
-    setLoading(true);
-    const history = [
-      { role: "system" as const, content: "You are Manzil AI, a travel assistant. Be concise (2-3 sentences), helpful, enthusiastic." },
-      ...messages.map((m) => ({ role: m.role as "user" | "assistant", content: m.text })),
-      { role: "user" as const, content: userMsg },
-    ];
-    const { content } = await askTravelAI(history);
-    setMessages((p) => [...p, { role: "assistant", text: content }]);
-    setLoading(false);
-  };
-
-  return (
-    <>
-      <motion.button
-        onClick={() => setOpen(!open)}
-        whileHover={{ scale: 1.1 }}
-        whileTap={{ scale: 0.95 }}
-        className="fixed bottom-6 right-6 z-[9999] w-14 h-14 rounded-full bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-2xl flex items-center justify-center"
-        aria-label="AI Chat"
-      >
-        {open ? <X className="w-6 h-6" /> : <MessageCircle className="w-6 h-6" />}
-      </motion.button>
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, y: 20, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 20, scale: 0.95 }}
-            className="fixed bottom-24 right-6 z-[9999] w-[360px] sm:w-[380px] max-h-[520px] bg-white rounded-2xl shadow-2xl border flex flex-col overflow-hidden"
-          >
-            <div className="bg-gradient-to-r from-teal-500 to-emerald-600 p-4 flex items-center gap-3">
-              <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center">
-                <Sparkles className="w-5 h-5 text-white" />
-              </div>
-              <div>
-                <h3 className="text-white font-semibold text-sm">Manzil AI</h3>
-                <p className="text-white/80 text-xs">Your travel assistant</p>
-              </div>
-            </div>
-            <div className="flex-1 overflow-y-auto p-4 space-y-3 max-h-[340px]">
-              {messages.map((msg, i) => (
-                <div key={i} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-                  <div
-                    className={`max-w-[80%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
-                      msg.role === "user" ? "bg-teal-500 text-white rounded-br-md" : "bg-gray-100 text-gray-800 rounded-bl-md"
-                    }`}
-                  >
-                    {msg.text}
-                  </div>
-                </div>
-              ))}
-              {loading && <div className="text-xs text-gray-400">Thinking...</div>}
-              <div ref={endRef} />
-            </div>
-            <div className="p-3 border-t flex items-center gap-2">
-              <input
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-                placeholder="Ask about any destination..."
-                className="flex-1 px-4 py-2.5 bg-gray-50 rounded-full text-sm outline-none focus:ring-2 focus:ring-teal-300"
-              />
-              <button
-                onClick={sendMessage}
-                disabled={loading || !input.trim()}
-                className="w-10 h-10 rounded-full bg-gradient-to-br from-teal-500 to-emerald-600 text-white flex items-center justify-center disabled:opacity-40"
-              >
-                <Send className="w-4 h-4" />
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </>
-  );
-}
-
 function Section({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   const ref = useRef(null);
   const inView = useInView(ref, { once: true, amount: 0.15 });
@@ -192,7 +105,7 @@ function Section({ children, className = "" }: { children: React.ReactNode; clas
 export default function Home() {
   const navigate = useNavigate();
   const { isLoggedIn, user, addRecentDestination, recentDestinations } = useAuth();
-  const { updateTripDetails } = useTripContext();
+  const { startFreshTrip } = useTripContext();
   const [searchQuery, setSearchQuery] = useState("");
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
@@ -200,6 +113,7 @@ export default function Home() {
   const [aiLoading, setAiLoading] = useState(false);
   const [trips, setTrips] = useState<any[]>([]);
   const [loadingTrips, setLoadingTrips] = useState(true);
+  const [tripToDelete, setTripToDelete] = useState<number | null>(null);
   const offlineTrips = getOfflineTrips();
 
   useEffect(() => {
@@ -219,16 +133,16 @@ export default function Home() {
     loadTrips();
   }, [isLoggedIn]);
 
-  const deleteTrip = async (tripId: number, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (confirm("Are you sure you want to delete this trip?")) {
-      try {
-        await tripsAPI.deleteTrip(tripId);
-        setTrips(trips.filter((t) => t.id !== tripId));
-      } catch (error) {
-        console.error("Error deleting trip:", error);
-      }
+  const confirmDeleteTrip = async () => {
+    if (tripToDelete === null) return;
+    try {
+      await tripsAPI.deleteTrip(tripToDelete);
+      setTrips((prev) => prev.filter((t) => t.id !== tripToDelete));
+      toast.success("Trip deleted");
+    } catch {
+      toast.error("Could not delete trip");
     }
+    setTripToDelete(null);
   };
 
   useEffect(() => {
@@ -266,7 +180,10 @@ export default function Home() {
         tripmates: [],
       })
     );
-    updateTripDetails(place.name, "", "", { lat: place.lat, lon: place.lon });
+    startFreshTrip({
+      title: place.name,
+      coords: { lat: place.lat, lon: place.lon },
+    });
     navigate("/trip?section=itinerary");
   };
 
@@ -371,7 +288,10 @@ export default function Home() {
                   {trips.map((trip, idx) => (
                     <div key={trip.id || idx} className="group cursor-pointer relative">
                       <button
-                        onClick={(e) => deleteTrip(trip.id, e)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setTripToDelete(trip.id);
+                        }}
                         className="absolute top-2 right-2 z-10 p-2 bg-red-500/80 hover:bg-red-600 text-white rounded-lg opacity-0 group-hover:opacity-100 transition-all shadow-lg"
                         title="Delete trip"
                       >
@@ -419,7 +339,7 @@ export default function Home() {
           <Section className="mb-10">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-                <Map className="w-5 h-5 text-teal-500" /> Travel Tools & Features
+                <Map className="w-5 h-5 text-teal-500" /> Travel Tools &amp; Features
               </h2>
               {offlineTrips.length > 0 && (
                 <Link to="/trip?section=offline" className="text-xs font-semibold text-teal-600 hover:underline">
@@ -474,7 +394,7 @@ export default function Home() {
           <Section className="grid lg:grid-cols-3 gap-8 mb-12">
             <div className="lg:col-span-2">
               <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2 mb-4">
-                <Clock className="w-5 h-5 text-teal-500" /> Recently viewed & upcoming
+                <Clock className="w-5 h-5 text-teal-500" /> Recently viewed &amp; upcoming
               </h2>
               {recentDestinations.length > 0 ? (
                 <div className="grid sm:grid-cols-2 gap-4">
@@ -567,6 +487,23 @@ export default function Home() {
           </Section>
         </div>
       </main>
+
+      <AlertDialog open={tripToDelete !== null} onOpenChange={(open) => !open && setTripToDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this trip?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently removes the saved trip and its itinerary from your account.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDeleteTrip} className="bg-red-600 hover:bg-red-700 text-white">
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AIChatWidget />
     </div>

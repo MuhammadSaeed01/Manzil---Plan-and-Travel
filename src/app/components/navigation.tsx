@@ -17,6 +17,7 @@ import {
   Route,
   Map as MapIcon,
   Info,
+  MapPin,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { Input } from "./ui/input";
@@ -24,17 +25,24 @@ import { useState, useRef, useEffect } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import ManzilLogo from "./ManzilLogo";
 import { useAuth } from "../contexts/auth-context";
+import { useTripContext } from "../contexts/trip-context";
 import { getOfflineTrips } from "../lib/offline";
+import { geocodePlace, GeocodedPlace } from "../lib/geocode";
 
 export function Navigation() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [isOnline, setIsOnline] = useState(typeof navigator !== "undefined" ? navigator.onLine : true);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [navSearch, setNavSearch] = useState("");
+  const [navResults, setNavResults] = useState<GeocodedPlace[]>([]);
+  const [navSearchOpen, setNavSearchOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
-  const { user, isLoggedIn, logout } = useAuth();
+  const { user, isLoggedIn, logout, addRecentDestination } = useAuth();
+  const { startFreshTrip } = useTripContext();
   const offlineCount = getOfflineTrips().length;
 
   useEffect(() => {
@@ -46,6 +54,7 @@ export function Navigation() {
     function handleClickOutside(event: MouseEvent) {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
       if (notifRef.current && !notifRef.current.contains(event.target as Node)) setNotifOpen(false);
+      if (searchRef.current && !searchRef.current.contains(event.target as Node)) setNavSearchOpen(false);
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => {
@@ -54,6 +63,46 @@ export function Navigation() {
       document.removeEventListener("mousedown", handleClickOutside);
     };
   }, []);
+
+  useEffect(() => {
+    if (!navSearch.trim() || navSearch.trim().length < 2) {
+      setNavResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      const results = await geocodePlace(navSearch.trim(), undefined, 5);
+      setNavResults(results);
+      setNavSearchOpen(results.length > 0);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [navSearch]);
+
+  const handleSelectNavPlace = (place: GeocodedPlace) => {
+    setNavSearch("");
+    setNavResults([]);
+    setNavSearchOpen(false);
+    addRecentDestination({
+      name: place.name,
+      lat: place.lat,
+      lon: place.lng,
+      timestamp: Date.now(),
+    });
+    sessionStorage.setItem(
+      "currentTrip",
+      JSON.stringify({
+        destination: place.name,
+        coords: { lat: place.lat, lon: place.lng },
+        startDate: "",
+        endDate: "",
+        tripmates: [],
+      })
+    );
+    startFreshTrip({
+      title: place.name,
+      coords: { lat: place.lat, lon: place.lng },
+    });
+    navigate("/trip?section=itinerary");
+  };
 
   const navLinks = [
     { label: "Home", to: "/", icon: Home },
@@ -84,13 +133,35 @@ export function Navigation() {
             </div>
 
             {/* Center: Search */}
-            <div className="relative hidden md:block flex-1 max-w-md">
+            <div className="relative hidden md:block flex-1 max-w-md" ref={searchRef}>
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <Input
+                value={navSearch}
+                onChange={(e) => setNavSearch(e.target.value)}
+                onFocus={() => navResults.length > 0 && setNavSearchOpen(true)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && navResults[0]) {
+                    handleSelectNavPlace(navResults[0]);
+                  }
+                }}
                 placeholder="Search destinations..."
                 className="pl-10 w-full bg-gray-50 border-gray-200 rounded-full focus:ring-teal-300 focus:border-teal-400"
-                onFocus={() => navigate("/home")}
               />
+              {navSearchOpen && navResults.length > 0 && (
+                <div className="absolute top-full left-0 right-0 mt-2 bg-white rounded-xl shadow-xl border border-gray-100 max-h-64 overflow-y-auto z-50">
+                  {navResults.map((place, idx) => (
+                    <button
+                      key={`${place.name}-${idx}`}
+                      type="button"
+                      onClick={() => handleSelectNavPlace(place)}
+                      className="w-full px-4 py-2.5 text-left text-sm hover:bg-teal-50 flex items-center gap-2.5 border-b border-gray-50 last:border-0"
+                    >
+                      <MapPin className="w-4 h-4 text-teal-600 flex-shrink-0" />
+                      <span className="truncate text-gray-800">{place.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Right: Online status + Notifications + Account */}
@@ -206,7 +277,7 @@ export function Navigation() {
         </div>
       </nav>
 
-      {/* Slide-out Drawer (3-lines menu) */}
+      {/* Slide-out Drawer */}
       <AnimatePresence>
         {drawerOpen && (
           <>

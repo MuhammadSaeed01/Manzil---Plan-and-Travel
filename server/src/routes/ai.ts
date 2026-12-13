@@ -7,6 +7,11 @@ interface ChatMessage {
   content: string;
 }
 
+export function isConfiguredKey(key?: string): boolean {
+  const trimmed = key?.trim();
+  return Boolean(trimmed && !trimmed.startsWith('your_'));
+}
+
 /**
  * POST /api/ai/chat
  * Proxies AI requests to Groq (Llama 3.3 70B) or Google Gemini so API keys stay server-side.
@@ -22,10 +27,34 @@ router.post('/chat', async (req: Request, res: Response) => {
     return res.status(400).json({ error: 'messages array is required' });
   }
 
-  const groqKey = process.env.GROQ_API_KEY;
-  const geminiKey = process.env.GEMINI_API_KEY;
+  const sanitizedMessages: ChatMessage[] = messages
+    .filter(
+      (m): m is ChatMessage =>
+        Boolean(m) &&
+        (m.role === 'system' || m.role === 'user' || m.role === 'assistant') &&
+        typeof m.content === 'string' &&
+        m.content.trim().length > 0
+    )
+    .slice(-20)
+    .map((m) => ({
+      role: m.role,
+      content: m.content.slice(0, 8000),
+    }));
 
-  if (groqKey) {
+  if (sanitizedMessages.length === 0) {
+    return res.status(400).json({ error: 'At least one valid message is required' });
+  }
+
+  const safeTemp = Math.min(2, Math.max(0, Number.isFinite(temperature) ? Number(temperature) : 0.8));
+  const safeMaxTokens = Math.min(
+    4096,
+    Math.max(64, Number.isFinite(max_tokens) ? Math.round(Number(max_tokens)) : 1200)
+  );
+
+  const groqKey = process.env.GROQ_API_KEY?.trim();
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+
+  if (isConfiguredKey(groqKey)) {
     try {
       const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
@@ -35,9 +64,9 @@ router.post('/chat', async (req: Request, res: Response) => {
         },
         body: JSON.stringify({
           model: 'llama-3.3-70b-versatile',
-          messages,
-          temperature,
-          max_tokens,
+          messages: sanitizedMessages,
+          temperature: safeTemp,
+          max_tokens: safeMaxTokens,
         }),
       });
 
@@ -55,10 +84,10 @@ router.post('/chat', async (req: Request, res: Response) => {
     }
   }
 
-  if (geminiKey) {
+  if (isConfiguredKey(geminiKey)) {
     try {
-      const systemMsg = messages.find((m) => m.role === 'system')?.content;
-      const contents = messages
+      const systemMsg = sanitizedMessages.find((m) => m.role === 'system')?.content;
+      const contents = sanitizedMessages
         .filter((m) => m.role !== 'system')
         .map((m) => ({
           role: m.role === 'assistant' ? 'model' : 'user',
@@ -67,17 +96,20 @@ router.post('/chat', async (req: Request, res: Response) => {
 
       const body: Record<string, any> = {
         contents,
-        generationConfig: { temperature, maxOutputTokens: max_tokens },
+        generationConfig: { temperature: safeTemp, maxOutputTokens: safeMaxTokens },
       };
       if (systemMsg) {
         body.systemInstruction = { parts: [{ text: systemMsg }] };
       }
 
       const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${geminiKey}`,
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent',
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': geminiKey!,
+          },
           body: JSON.stringify(body),
         }
       );

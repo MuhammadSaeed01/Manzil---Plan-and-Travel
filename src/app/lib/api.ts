@@ -1,4 +1,4 @@
-const rawApiUrl = (import.meta.env.VITE_API_URL || "").trim().replace(/\/$/, "");
+const rawApiUrl = (import.meta.env?.VITE_API_URL || "").trim().replace(/\/$/, "");
 const API_BASE = rawApiUrl ? (rawApiUrl.endsWith("/api") ? rawApiUrl : `${rawApiUrl}/api`) : "/api";
 
 const getAuthToken = () => localStorage.getItem("authToken");
@@ -52,6 +52,12 @@ export const tripsAPI = {
 
   deleteTrip: async (id: number) => apiCall("DELETE", `/trips/${id}`),
 
+  shareTrip: async (id: number): Promise<{ shareToken: string; sharePath: string }> =>
+    apiCall("POST", `/trips/${id}/share`),
+
+  getSharedTrip: async (shareId: string) =>
+    apiCall("GET", `/trips/shared/${encodeURIComponent(shareId)}`),
+
   addPlace: async (
     tripId: number,
     place: {
@@ -81,6 +87,9 @@ export const authAPI = {
   updateProfile: async (data: { name?: string; location?: string }) =>
     apiCall("PUT", "/auth/me", data),
 
+  changePassword: async (currentPassword: string, newPassword: string) =>
+    apiCall("POST", "/auth/change-password", { currentPassword, newPassword }),
+
   signup: async (name: string, email: string, password: string) => {
     const res = await apiCall("POST", "/auth/signup", { name, email, password });
     if (res?.token) localStorage.setItem("authToken", res.token);
@@ -107,4 +116,9 @@ export const authAPI = {
       localStorage.removeItem("userId");
     }
   },
+};
+
+export const contactAPI = {
+  sendMessage: async (data: { name: string; email: string; subject?: string; message: string }) =>
+    apiCall("POST", "/contact", data),
 };

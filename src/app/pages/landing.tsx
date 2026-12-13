@@ -6,17 +6,13 @@ import {
   ChevronLeft,
   ChevronRight,
   X as CloseIcon,
-  Globe,
   Hotel,
   Map,
   MapPin,
   Menu,
-  MessageCircle,
   Plane,
   Route,
-  Send,
   Sparkles,
-  Star,
   Users,
   Wallet,
   WifiOff,
@@ -26,6 +22,7 @@ import { AnimatePresence, motion, useInView } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import HeroMap from "../components/HeroMap";
+import { AIChatWidget } from "../components/AIChatWidget";
 import { useAuth } from "../contexts/auth-context";
 import { MapContainer, TileLayer, Marker, Polyline } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
@@ -33,6 +30,7 @@ import { getMapTileConfig } from "../config/tomtom";
 import { geocodePlace } from "../lib/geocode";
 import { askTravelAI } from "../lib/ai";
 import { useTripContext } from "../contexts/trip-context";
+import { defaultPinIcon } from "../lib/leafletIcons";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 40 },
@@ -145,115 +143,10 @@ const PARIS_DEMO_STOPS: Array<{ time: string; place: string; type: string; color
   { time: "6:00 PM", place: "Seine River Cruise", type: "Activity", color: "bg-violet-500", lat: 48.8626, lon: 2.3095 },
 ];
 
-function AIChatWidget() {
-  const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState<{ role: string; text: string }[]>([
-    { role: "assistant", text: "Hi! I'm Manzil AI 🌍 Ask me anything about destinations, itineraries, budgets, or packing tips!" },
-  ]);
-  const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
-
-  const sendMessage = async () => {
-    if (!input.trim() || loading) return;
-    const userMsg = input.trim();
-    setInput("");
-    setMessages((prev) => [...prev, { role: "user", text: userMsg }]);
-    setLoading(true);
-
-    const history = [
-      {
-        role: "system" as const,
-        content: "You are Manzil AI, a friendly travel planning assistant. Keep responses concise (2-3 sentences max) and helpful.",
-      },
-      ...messages.map((m) => ({ role: m.role as "user" | "assistant", content: m.text })),
-      { role: "user" as const, content: userMsg },
-    ];
-
-    const { content } = await askTravelAI(history);
-    setMessages((prev) => [...prev, { role: "assistant", text: content }]);
-    setLoading(false);
-  };
-
-  return (
-    <>
-      <motion.button
-        onClick={() => setOpen(!open)}
-        className="fixed bottom-6 right-6 z-[9999] w-14 h-14 rounded-full bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-2xl flex items-center justify-center hover:scale-110 transition-transform"
-        whileHover={{ scale: 1.1 }}
-        whileTap={{ scale: 0.95 }}
-        aria-label="Open AI Chat"
-      >
-        {open ? <X className="w-6 h-6" /> : <MessageCircle className="w-6 h-6" />}
-      </motion.button>
-
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, y: 20, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 20, scale: 0.95 }}
-            className="fixed bottom-24 right-6 z-[9999] w-[360px] sm:w-[380px] max-h-[520px] bg-white rounded-2xl shadow-2xl border border-gray-200 flex flex-col overflow-hidden"
-          >
-            <div className="bg-gradient-to-r from-teal-500 to-emerald-600 p-4 flex items-center gap-3">
-              <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center">
-                <Sparkles className="w-5 h-5 text-white" />
-              </div>
-              <div>
-                <h3 className="text-white font-semibold text-sm">Manzil AI</h3>
-                <p className="text-white/80 text-xs">Your travel planning assistant</p>
-              </div>
-            </div>
-            <div className="flex-1 overflow-y-auto p-4 space-y-3 max-h-[340px]">
-              {messages.map((msg, i) => (
-                <div key={i} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-                  <div
-                    className={`max-w-[80%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
-                      msg.role === "user" ? "bg-teal-500 text-white rounded-br-md" : "bg-gray-100 text-gray-800 rounded-bl-md"
-                    }`}
-                  >
-                    {msg.text}
-                  </div>
-                </div>
-              ))}
-              {loading && (
-                <div className="flex justify-start">
-                  <div className="bg-gray-100 px-4 py-3 rounded-2xl text-xs text-gray-500">Thinking...</div>
-                </div>
-              )}
-              <div ref={messagesEndRef} />
-            </div>
-            <div className="p-3 border-t border-gray-100 flex items-center gap-2">
-              <input
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-                placeholder="Ask about any destination..."
-                className="flex-1 px-4 py-2.5 bg-gray-50 rounded-full text-sm outline-none focus:ring-2 focus:ring-teal-300"
-              />
-              <button
-                onClick={sendMessage}
-                disabled={loading || !input.trim()}
-                className="w-10 h-10 rounded-full bg-gradient-to-br from-teal-500 to-emerald-600 text-white flex items-center justify-center disabled:opacity-40"
-              >
-                <Send className="w-4 h-4" />
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </>
-  );
-}
-
 export default function Landing() {
   const navigate = useNavigate();
   const { addRecentDestination, recentDestinations } = useAuth();
-  const { updateTripDetails } = useTripContext();
+  const { startFreshTrip } = useTripContext();
   const tileConfig = getMapTileConfig();
 
   const [scrolled, setScrolled] = useState(false);
@@ -356,7 +249,7 @@ export default function Landing() {
         tripmates: [],
       })
     );
-    updateTripDetails(selectedPlace.name, "", "", { lat: selectedPlace.lat, lon: selectedPlace.lon });
+    startFreshTrip({ title: selectedPlace.name, coords: { lat: selectedPlace.lat, lon: selectedPlace.lon } });
     setSelectedPlace(null);
     navigate("/create-trip");
   };
@@ -373,7 +266,7 @@ export default function Landing() {
         tripmates: [],
       })
     );
-    updateTripDetails(dest.city, "", "", { lat: dest.lat, lon: dest.lon });
+    startFreshTrip({ title: dest.city, coords: { lat: dest.lat, lon: dest.lon } });
     navigate("/trip?section=itinerary");
   };
 
@@ -456,7 +349,7 @@ export default function Landing() {
                     style={{ height: "100%", width: "100%" }}
                   >
                     <TileLayer url={tileConfig.url} attribution={tileConfig.attribution} />
-                    <Marker position={[selectedPlace.lat, selectedPlace.lon]} />
+                    <Marker position={[selectedPlace.lat, selectedPlace.lon]} icon={defaultPinIcon} />
                   </MapContainer>
                 )}
               </div>
@@ -754,7 +647,7 @@ export default function Landing() {
                   <TileLayer url={tileConfig.url} attribution={tileConfig.attribution} />
                   <Polyline positions={PARIS_DEMO_STOPS.map((s) => [s.lat, s.lon])} pathOptions={{ color: "#0d9488", weight: 4 }} />
                   {PARIS_DEMO_STOPS.map((s) => (
-                    <Marker key={s.place} position={[s.lat, s.lon]} />
+                    <Marker key={s.place} position={[s.lat, s.lon]} icon={defaultPinIcon} />
                   ))}
                 </MapContainer>
               </div>

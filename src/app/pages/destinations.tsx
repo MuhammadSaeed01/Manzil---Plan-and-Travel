@@ -4,21 +4,11 @@ import { motion } from "motion/react";
 import { ArrowLeft, Search, Globe, Star } from "lucide-react";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import L from "leaflet";
 import ManzilLogo from "../components/ManzilLogo";
 import { getMapTileConfig } from "../config/tomtom";
 import { useAuth } from "../contexts/auth-context";
 import { useTripContext } from "../contexts/trip-context";
-
-const markerIcon = new L.Icon({
-  iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
-  iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
-  shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41],
-});
+import { defaultPinIcon } from "../lib/leafletIcons";
 
 const allDestinations = [
   { name: "Paris, France", lat: 48.8566, lng: 2.3522, image: "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?w=400&q=80", rating: 4.8, desc: "City of Light with iconic landmarks" },
@@ -38,7 +28,7 @@ const allDestinations = [
 export default function Destinations() {
   const navigate = useNavigate();
   const { addRecentDestination } = useAuth();
-  const { updateTripDetails } = useTripContext();
+  const { startFreshTrip } = useTripContext();
   const [search, setSearch] = useState("");
   const [filtered, setFiltered] = useState(allDestinations);
   const tileConfig = getMapTileConfig();
@@ -63,7 +53,7 @@ export default function Destinations() {
         tripmates: [],
       })
     );
-    updateTripDetails(dest.name, "", "", { lat: dest.lat, lon: dest.lng });
+    startFreshTrip({ title: dest.name, coords: { lat: dest.lat, lon: dest.lng } });
     navigate("/trip?section=itinerary", { state: { destination: dest.name, coords: { lat: dest.lat, lon: dest.lng } } });
   };
 
@@ -96,7 +86,7 @@ export default function Destinations() {
           <MapContainer center={[20, 30]} zoom={2} scrollWheelZoom={true} style={{ height: "100%", width: "100%" }}>
             <TileLayer url={tileConfig.url} attribution={tileConfig.attribution} />
             {filtered.map((dest) => (
-              <Marker key={dest.name} position={[dest.lat, dest.lng]} icon={markerIcon}>
+              <Marker key={dest.name} position={[dest.lat, dest.lng]} icon={defaultPinIcon}>
                 <Popup>
                   <div className="text-center">
                     <strong className="text-sm">{dest.name}</strong>

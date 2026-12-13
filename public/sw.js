@@ -1,10 +1,10 @@
-const APP_CACHE = "manzil-app-v1";
+const APP_CACHE = "manzil-app-v2";
 const TILE_CACHE = "manzil-tiles-v1";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(APP_CACHE).then((cache) => {
-      return cache.addAll(["/", "/index.html", "/manifest.json"]).catch(() => undefined);
+      return cache.addAll(["/", "/index.html", "/manifest.json", "/favicon.svg"]).catch(() => undefined);
     })
   );
   self.skipWaiting();
