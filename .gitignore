@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+server/node_modules/
+
+# Build outputs
+dist/
+server/dist/
+
+# Environment variables & secrets
+.env
+.env.local
+.env.*.local
+server/.env
+server/.env.local
+server/.env.*.local
+
+# Local SQLite database
+server/prisma/*.db
+server/prisma/*.db-journal
+
+# OS / Editor artifacts
+.DS_Store
+Thumbs.db
+__MACOSX/
+*.log
+npm-debug.log*
+.vscode/*
+!.vscode/extensions.json

@@ -1,0 +1,35 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String   @unique
+  password  String
+  location  String?
+  trips     Trip[]
+  createdAt DateTime @default(now())
+}
+
+model Trip {
+  id          Int       @id @default(autoincrement())
+  userId      Int
+  destination String
+  startDate   DateTime?
+  endDate     DateTime?
+  persons     Int       @default(1)
+  travelType  String?
+  ageRange    String?
+  budget      String?
+  interests   String?
+  itinerary   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  user        User      @relation(fields: [userId], references: [id])
+}
