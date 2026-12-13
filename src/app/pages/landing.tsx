@@ -366,8 +366,8 @@ export default function Landing() {
         initial={{ y: -100 }}
         animate={{ y: 0 }}
       >
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 flex-shrink-0">
             <button
               onClick={() => setMobileNav(!mobileNav)}
               className={`p-2 rounded-lg transition-colors ${scrolled ? "text-gray-800 hover:bg-gray-100" : "text-white hover:bg-white/10"}`}
@@ -375,17 +375,17 @@ export default function Landing() {
             >
               {mobileNav ? <CloseIcon className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
-            <Link to="/" className="flex items-center gap-2.5 group">
+            <Link to="/" className="flex items-center gap-2.5 group flex-shrink-0">
               <div className="w-9 h-9 bg-gradient-to-br from-teal-500 to-emerald-600 rounded-xl flex items-center justify-center shadow-lg shadow-teal-500/30">
                 <span className="text-white font-black text-base">M</span>
               </div>
-              <span className={`font-bold text-xl tracking-tight ${scrolled ? "text-gray-900" : "text-white"}`}>
+              <span className={`font-bold text-xl tracking-tight whitespace-nowrap ${scrolled ? "text-gray-900" : "text-white"}`}>
                 Manzil
               </span>
             </Link>
           </div>
 
-          <nav className="hidden md:flex items-center gap-7">
+          <nav className="hidden lg:flex items-center gap-6 whitespace-nowrap">
             {[
               { label: "Trip Planner", to: "/trip?section=itinerary" },
               { label: "Offline Access", to: "/trip?section=offline" },
@@ -396,7 +396,7 @@ export default function Landing() {
               <Link
                 key={link.label}
                 to={link.to}
-                className={`text-sm font-medium transition-colors hover:opacity-80 ${
+                className={`text-sm font-medium transition-colors hover:opacity-80 whitespace-nowrap ${
                   scrolled ? "text-gray-700" : "text-white/90"
                 }`}
               >
@@ -405,10 +405,10 @@ export default function Landing() {
             ))}
           </nav>
 
-          <div className="hidden md:flex items-center gap-3">
+          <div className="hidden md:flex items-center gap-3 flex-shrink-0 whitespace-nowrap">
             <Link
               to="/login"
-              className={`text-sm font-medium px-4 py-2 rounded-full transition-all ${
+              className={`text-sm font-medium px-4 py-2 rounded-full transition-all whitespace-nowrap ${
                 scrolled ? "text-gray-700 hover:bg-gray-100" : "text-white/90 hover:text-white hover:bg-white/10"
               }`}
             >
@@ -416,7 +416,7 @@ export default function Landing() {
             </Link>
             <Link
               to="/signup"
-              className="text-sm font-semibold px-5 py-2.5 bg-gradient-to-r from-teal-500 to-emerald-600 text-white rounded-full shadow-lg hover:scale-105 transition-all"
+              className="text-sm font-semibold px-5 py-2.5 bg-gradient-to-r from-teal-500 to-emerald-600 text-white rounded-full shadow-lg hover:scale-105 transition-all whitespace-nowrap"
             >
               Sign up
             </Link>
